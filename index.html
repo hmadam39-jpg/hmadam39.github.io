@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>경주 가족 맛집 지도</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f3ea;color:#2b2620;font:16px/1.5 sans-serif;word-break:keep-all}
+main{max-width:760px;margin:0 auto;padding:20px 14px}h1{margin:0 0 10px;font-size:24px}
+#map{width:100%;height:55vh;min-height:320px;border-radius:14px;background:#e9e4d8}
+button{font:inherit;border:1px solid #e5ddcd;background:#fff;border-radius:999px;padding:7px 14px;margin:10px 4px 0 0;cursor:pointer}
+button[aria-pressed=true]{background:#047a3a;color:#fff;border-color:#047a3a}
+.card{background:#fff;border:1px solid #e5ddcd;border-radius:12px;padding:12px;margin-top:10px;cursor:pointer}
+.sub{color:#6f675c;font-size:14px}a{color:#047a3a;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>경주 가족 맛집 지도</h1>
+<div id="map"></div>
+<div id="bar"></div>
+<p id="msg" class="sub" aria-live="polite"></p>
+<div id="list"></div>
+<p class="sub">2026년 12월 17일 정리. 휴무일은 바뀔 수 있으니 방문 전에 확인하세요. 거리는 직선거리예요.</p>
+</main>
+<script>
+// ▼ 네이버 클라우드 Maps의 Client ID만 넣으세요. (Client Secret은 넣지 마세요)
+var CLIENT_ID = "w5zt7y0s08";
+var DATA = [
+ {
+  "tab": "대표",
+  "name": "황남빵 본점",
+  "q": "경주 황남빵 본점",
+  "cat": "간식",
+  "menu": "황남빵",
+  "addr": "경상북도 경주시 태종로 783",
+  "closed": ""
+ },
+ {
+  "tab": "대표",
+  "name": "별채반 교동쌈밥",
+  "q": "경주 별채반 교동쌈밥",
+  "cat": "한식",
+  "menu": "한우·오리·돼지 쌈밥",
+  "addr": "경상북도 경주시 황남동 328-1",
+  "closed": ""
+ },
+ {
+  "tab": "대표",
+  "name": "함양집 보문",
+  "q": "경주 함양집 보문",
+  "cat": "한식",
+  "menu": "한우물회, 비빔밥",
+  "addr": "경상북도 경주시 북군1길 10-1",
+  "closed": "수요일"
+ },
+ {
+  "tab": "대표",
+  "name": "경주원조콩국",
+  "q": "경주원조콩국",
+  "cat": "한식",
+  "menu": "따뜻한 콩국, 콩국수",
+  "addr": "경상북도 경주시 첨성로 113",
+  "closed": "일요일"
+ },
+ {
+  "tab": "대표",
+  "name": "고향밀면",
+  "q": "경주 고향밀면",
+  "cat": "면",
+  "menu": "밀면, 만두, 불고기",
+  "addr": "경상북도 경주시 태종로791번길 7",
+  "closed": "수·목요일"
+ },
+ {
+  "tab": "화제",
+  "name": "향화정",
+  "q": "경주 향화정",
+  "cat": "한식",
+  "menu": "꼬막무침비빔밥, 전",
+  "addr": "경상북도 경주시 사정로57번길 17",
+  "closed": ""
+ },
+ {
+  "tab": "화제",
+  "name": "료코",
+  "q": "경주 료코",
+  "cat": "일식",
+  "menu": "돈카츠, 오므라이스",
+  "addr": "경상북도 경주시 첨성로99번길 24",
+  "closed": ""
+ },
+ {
+  "tab": "화제",
+  "name": "복길",
+  "q": "경주 복길",
+  "cat": "한식",
+  "menu": "전복솥밥, 고등어구이",
+  "addr": "경상북도 경주시 첨성로 71",
+  "closed": ""
+ },
+ {
+  "tab": "화제",
+  "name": "신라당",
+  "q": "경주 신라당",
+  "cat": "간식",
+  "menu": "주악 등 전통 디저트",
+  "addr": "경상북도 경주시 사정로57번길 15",
+  "closed": ""
+ },
+ {
+  "tab": "화제",
+  "name": "황남쫀드기",
+  "q": "경주 황남쫀드기",
+  "cat": "간식",
+  "menu": "튀긴 쫀드기",
+  "addr": "경상북도 경주시 포석로 1078",
+  "closed": ""
+ }
+];
+var map, info, tab = "전체", me = null;
+var $ = function (id) { return document.getElementById(id); };
+function say(t) { $("msg").textContent = t; }
+function km(a, b) { var r = Math.PI / 180; return Math.hypot((b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), (b.lat - a.lat) * r) * 6371; }
+function open(d) {
+  if (!d.marker) return;
+  map.panTo(d.marker.getPosition());
+  info.setContent('<div style="padding:10px;font-size:14px"><b>' + d.name + '</b><br>' + d.menu + '</div>');
+  info.open(map, d.marker);
+}
+function render() {
+  var bar = $("bar"); bar.innerHTML = "";
+  [["전체", "전체"], ["대표", "대표 맛집"], ["화제", "요즘 화제"]].forEach(function (t) {
+    var b = document.createElement("button"); b.textContent = t[1]; b.setAttribute("aria-pressed", tab === t[0]);
+    b.onclick = function () { tab = t[0]; info.close(); render(); }; bar.appendChild(b);
+  });
+  var g = document.createElement("button"); g.textContent = "내 위치에서 가까운 순"; g.onclick = locate; bar.appendChild(g);
+  var list = DATA.filter(function (d) { return tab === "전체" || d.tab === tab; });
+  if (me) list.sort(function (a, b) { return (a.pos ? km(me, a.pos) : 1e9) - (b.pos ? km(me, b.pos) : 1e9); });
+  DATA.forEach(function (d) { if (d.marker) d.marker.setMap(list.indexOf(d) >= 0 ? map : null); });
+  $("list").innerHTML = "";
+  list.forEach(function (d) {
+    var c = document.createElement("div"); c.className = "card";
+    c.innerHTML = "<b>" + d.name + "</b> <span class='sub'>" + d.cat + (me && d.pos ? " · 약 " + km(me, d.pos).toFixed(1) + "km" : "") +
+      "</span><div>" + d.menu + "</div><div class='sub'>" + d.addr + (d.closed ? " · 휴무 " + d.closed : "") +
+      "</div><a target='_blank' rel='noopener' href='https://map.naver.com/p/search/" + encodeURIComponent(d.q) + "'>네이버 지도에서 보기</a>";
+    c.onclick = function (e) { if (e.target.tagName !== "A") { open(d); $("map").scrollIntoView({ behavior: "smooth" }); } };
+    $("list").appendChild(c);
+  });
+}
+function locate() {
+  if (!navigator.geolocation) return say("이 기기에서는 위치를 확인할 수 없어요.");
+  navigator.geolocation.getCurrentPosition(function (p) {
+    me = { lat: p.coords.latitude, lng: p.coords.longitude }; say(""); render();
+  }, function () { say("위치 권한을 허용해 주세요."); });
+}
+function start() {
+  map = new naver.maps.Map("map", { center: new naver.maps.LatLng(35.8376, 129.2115), zoom: 14 });
+  info = new naver.maps.InfoWindow({ content: "" });
+  render();
+  DATA.forEach(function (d) {
+    naver.maps.Service.geocode({ query: d.addr }, function (status, res) {
+      var a = status === naver.maps.Service.Status.OK && res.v2.addresses[0];
+      if (!a) return say("일부 가게의 위치를 찾지 못했어요: " + d.name);
+      d.pos = { lat: Number(a.y), lng: Number(a.x) };
+      d.marker = new naver.maps.Marker({ position: new naver.maps.LatLng(d.pos.lat, d.pos.lng), map: map, title: d.name });
+      naver.maps.Event.addListener(d.marker, "click", function () { open(d); });
+      render();
+    });
+  });
+}
+window.navermap_authFailure = function () { say("지도 인증 실패: Client ID와 등록한 웹 서비스 URL을 확인해 주세요."); };
+var s = document.createElement("script");
+s.src = "https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=" + CLIENT_ID + "&submodules=geocoder";
+s.onload = function () { if (naver.maps.Service) start(); else naver.maps.onJSContentLoaded = start; };
+s.onerror = function () { say("지도를 불러오지 못했어요."); };
+document.head.appendChild(s);
+</script>
+</body>
+</html>
